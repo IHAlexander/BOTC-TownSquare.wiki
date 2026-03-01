@@ -141,3 +141,36 @@ Available votes = named alive seats + named `dead_vote` seats (ghost votes).
 Fields introduced in v1.2.0 are backfilled from defaults in `server.js` when loading an older `state.json`, so no manual file editing is needed after upgrading.
 
 Implemented in: `lib/state.js` (`NOMINATE`, `CANCEL_NOMINATION`, `SUBMIT_VOTES`, `EXECUTE_MARKED`), `public/storyteller.html/css/js`, `public/display.css/js`, `server.js` (migration)
+
+---
+
+## Enhanced Reset (v1.3.0)
+
+The Reset button opens a modal dialog instead of a native `confirm()`, offering two choices:
+
+| Button | Action | Message type |
+|---|---|---|
+| Keep Players | Resets game state; preserves player names and seat count | `SOFT_RESET` |
+| Full Reset | Clears everything including player names | `RESET` |
+
+### SOFT_RESET — what is reset vs preserved
+
+| Field | Behaviour |
+|---|---|
+| `seatCount` | **Preserved** |
+| `seat.name` (each seat) | **Preserved** |
+| `seat.state` | Reset → `'alive'` |
+| `seat.onBlock`, `seat.blockVotes` | Reset → `false` / `0` |
+| All nomination booleans per seat | Reset → `false` |
+| `nominationInProgress`, `highestVotes` | Reset → `false` / `0` |
+| `nominationLog`, `log` | Reset → `[]` |
+| `phase`, `dayNumber` | Reset → `'night'` / `1` |
+| `title` | Reset → `'Blood on the Clocktower'` (not preserved) |
+| `showVotesOnTV` | Reset → `false` |
+| Undo history (`previousState`) | Cleared |
+
+`SOFT_RESET` is handled in `server.js` (like `RESET`) because it replaces the `gameState` reference; it does not go through `lib/state.js` / `applyAction`.
+
+There is no "Cancel" button in the modal — the ST must choose one option. This is intentional: the reset flow is always deliberate.
+
+Implemented in: `server.js` (`SOFT_RESET` handler), `public/storyteller.html` (modal HTML), `public/storyteller.css` (modal styles), `public/storyteller.js` (modal event handlers)
