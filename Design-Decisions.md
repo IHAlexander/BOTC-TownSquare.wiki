@@ -12,8 +12,8 @@ This page captures key design and display decisions for the BOTC Town Square app
 | Dead (either sub-state) | Dark purple (`#3d2470` → `#1a0f2e`) with purple border | Dark/purple = dead player; gothic contrast against alive |
 | Empty seat | Transparent with dashed border | Placeholder — not a player |
 
-Name text on **alive** tokens is dark brown (`#3a2000`) so it is readable on the light disc.
-Name text on **dead** tokens is dim grey (`#888`), consistent for both dead sub-states.
+Name text on **alive** tokens uses the base cream colour (`#f0e6d0`) — names render below the disc on the dark background, so a dark override would be unreadable. The dark brown override (`#3a2000`) that was briefly added in v1.1.3 was removed in the same release cycle.
+Name text on **dead** tokens is dim grey (`#bbb`), consistent for both dead sub-states.
 
 Implemented in: `public/display.css`
 
@@ -93,3 +93,51 @@ Server → All:     { type: 'STATE', state: {...}, stConnected: bool, qrCode: 'd
 ```
 
 UNDO and RESET are handled directly in `server.js` (they swap the `gameState` reference). All other actions go through `lib/state.js` (`applyAction`).
+
+---
+
+## Nomination and voting system (v1.2.0)
+
+### Nomination rules enforced by state
+
+| Rule | Implementation |
+|---|---|
+| Only alive players may nominate | `NOMINATE` guard: `nominator.state === 'alive'` |
+| Each player nominates at most once per day | `hasNominated` per-seat boolean; reset by `SET_PHASE` to Day |
+| Each player is nominated at most once per day | `hasBeenNominated` per-seat boolean; reset by `SET_PHASE` to Day |
+| Dead players may be nominated | No state restriction on nominee |
+| One nomination active at a time | `nominationInProgress` top-level boolean |
+
+### Vote threshold
+
+```js
+const availableVotes = seats.filter(s => s.name && (s.state === 'alive' || s.state === 'dead_vote')).length;
+const threshold = Math.ceil(availableVotes / 2);
+```
+
+Available votes = named alive seats + named `dead_vote` seats (ghost votes).
+
+### Vote outcome table
+
+| Condition | Outcome |
+|---|---|
+| `votes < threshold` | Safe — no change |
+| `votes >= threshold && votes > highestVotes` | Nominee marked for execution; previous mark cleared; `highestVotes` updated |
+| `votes >= threshold && votes === highestVotes` | Tie — all `markedForExecution` flags cleared |
+| `votes >= threshold && votes < highestVotes` | Safe — no change |
+
+`highestVotes` resets to 0 at the start of each Day.
+
+### Execution via EXECUTE_MARKED
+
+`EXECUTE_MARKED` kills the marked player (`state = 'dead_vote'`, retaining ghost vote per BOTC rules), clears all nomination flags, increments `dayNumber`, and sets `phase = 'night'`. It does NOT use the old "on the block" mechanism — that remains a separate manual tool.
+
+### Nomination log
+
+`nominationLog` is a top-level array that is **never cleared** (survives Day transitions and server restarts). It records every nomination and vote outcome for the full game session. It is only cleared by a game Reset.
+
+### State migration
+
+Fields introduced in v1.2.0 are backfilled from defaults in `server.js` when loading an older `state.json`, so no manual file editing is needed after upgrading.
+
+Implemented in: `lib/state.js` (`NOMINATE`, `CANCEL_NOMINATION`, `SUBMIT_VOTES`, `EXECUTE_MARKED`), `public/storyteller.html/css/js`, `public/display.css/js`, `server.js` (migration)
